@@ -15,6 +15,7 @@ import ForgotPassword from "./pages/ForgotPassword";
 import Dashboard from "./pages/Dashboard";
 import PlaceholderPage from "./pages/PlaceholderPage";
 import Members from "./pages/Members";
+import MemberDetail from "./pages/MemberDetail";
 import Reports from "./pages/Reports";
 import ReportView from "./pages/ReportView";
 import Sessions from "./pages/Sessions";
@@ -42,12 +43,13 @@ const App = () => (
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/account" element={<Account />} />
           <Route path="/members" element={<Members />} />
+          <Route path="/members/:memberId" element={<MemberDetail />} />
           <Route path="/reports" element={<Reports />} />
           <Route path="/reports/:reportId" element={<ReportView />} />
           <Route path="/sessions" element={<Sessions />} />
           <Route path="/ideas" element={<Ideas />} />
           <Route path="/daily-reports" element={<DailyReports />} />
-          <Route path="/daily-reports/:patrol" element={<DailyReportDetail />} />
+          <Route path="/daily-reports/:reportId" element={<DailyReportDetail />} />
           <Route path="/about" element={<About />} />
           <Route path="/contact" element={<Contact />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
