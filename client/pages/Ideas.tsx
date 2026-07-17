@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Search, Trash2, Edit, CheckCircle, Clock, XCircle } from 'lucide-react';
+import { Search, Trash2, Edit, CheckCircle, Clock, XCircle } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import Header from '../components/Header';
 import Sidebar from '../components/Sidebar';
@@ -125,6 +125,12 @@ export default function Ideas() {
           color: 'bg-red-100 text-red-700',
           icon: XCircle,
         };
+      default:
+        return {
+          label: status || 'Statut non renseigné',
+          color: 'bg-gray-100 text-gray-700',
+          icon: Clock,
+        };
     }
   };
 
@@ -151,10 +157,6 @@ export default function Ideas() {
                 {filteredIdeas.length} idée{filteredIdeas.length !== 1 ? 's' : ''} au total
               </p>
             </div>
-            <button className="bg-gradient-to-r from-shm-red to-shm-purple text-white font-semibold py-2 px-4 rounded-lg hover:shadow-lg transition-all duration-200 flex items-center gap-2">
-              <Plus size={20} />
-              Proposer une Idée
-            </button>
           </div>
 
           {/* Search Bar */}
