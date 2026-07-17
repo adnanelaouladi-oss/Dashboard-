@@ -185,15 +185,12 @@ export default function Reports() {
                     </p>
                     <div className="flex justify-end gap-2">
                       <button
-                        onClick={() => {
-                          if (report.pdf_url) {
-                            navigate(`/reports/${report.id}?url=${encodeURIComponent(report.pdf_url)}`);
-                          }
-                        }}
-                        className="p-2 text-blue-600 hover:bg-blue-50 rounded transition-colors"
-                        title="Voir le PDF"
+                        onClick={() => navigate(`/reports/${report.id}`)}
+                        className="flex items-center gap-2 px-3 py-2 text-blue-600 hover:bg-blue-50 rounded transition-colors"
+                        title="Afficher plus"
                       >
                         <Eye size={18} />
+                        <span>Afficher plus</span>
                       </button>
                       <button
                         onClick={() => {
