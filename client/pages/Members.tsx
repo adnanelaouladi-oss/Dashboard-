@@ -34,13 +34,11 @@ interface Member {
 }
 
 const columns: { key: keyof Member; label: string }[] = [
-  { key: 'id', label: 'ID' }, { key: 'generated_id', label: 'Identifiant généré' }, { key: 'first_name', label: 'Prénom' }, { key: 'last_name', label: 'Nom' },
-  { key: 'birth_date', label: 'Date de naissance' }, { key: 'age', label: 'Âge' }, { key: 'gender', label: 'Genre' }, { key: 'patrol_name', label: 'Patrouille' },
-  { key: 'role_name', label: 'Rôle' }, { key: 'is_high_patrol', label: 'Haute patrouille' }, { key: 'user_phone', label: 'Téléphone membre' },
-  { key: 'guardian_first_name', label: 'Prénom responsable' }, { key: 'guardian_last_name', label: 'Nom responsable' }, { key: 'guardian_relationship', label: 'Lien responsable' },
-  { key: 'guardian_cin', label: 'CIN responsable' }, { key: 'father_phone', label: 'Téléphone père' }, { key: 'mother_phone', label: 'Téléphone mère' },
-  { key: 'home_phone', label: 'Téléphone domicile' }, { key: 'additional_info', label: 'Informations complémentaires' }, { key: 'pdf_url', label: 'PDF' },
-  { key: 'qr_code_url', label: 'QR Code' }, { key: 'documents_generated_at', label: 'Documents générés le' }, { key: 'created_at', label: 'Créé le' }, { key: 'updated_at', label: 'Mis à jour le' },
+  { key: 'last_name', label: 'Nom' },
+  { key: 'first_name', label: 'Prénom' },
+  { key: 'generated_id', label: 'ID' },
+  { key: 'patrol_name', label: 'Patrouille' },
+  { key: 'role_name', label: 'Rôle' },
 ];
 
 const formatValue = (value: Member[keyof Member]) => {
