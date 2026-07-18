@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Menu, Search, ChevronDown, Star } from 'lucide-react';
+import { Search, Star } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import Header from '../components/Header';
 import Sidebar from '../components/Sidebar';
@@ -16,6 +16,7 @@ interface DailyReport {
   relationships_rating: string | null;
   general_notes: string | null;
   created_at: string;
+  updated_at: string;
 }
 
 const ratingValue = (rating: string | null) => {
@@ -26,17 +27,21 @@ const ratingValue = (rating: string | null) => {
   return filled || null;
 };
 
-const StarRating = ({ rating, size = 'sm' }: { rating: string | null; size?: 'sm' | 'lg' }) => {
+const StarRating = ({ rating }: { rating: string | null }) => {
   const value = ratingValue(rating);
   if (value === null) return <span className="text-gray-400">—</span>;
-  const stars = Array.from({ length: 5 }, (_, i) => (
-    <Star
-      key={i}
-      size={size === 'lg' ? 20 : 16}
-      className={i < value ? 'fill-yellow-400 text-yellow-400' : 'text-gray-300'}
-    />
-  ));
-  return <div className="flex gap-0.5">{stars}</div>;
+
+  return (
+    <div className="flex gap-0.5">
+      {Array.from({ length: 5 }, (_, index) => (
+        <Star
+          key={index}
+          size={16}
+          className={index < value ? 'fill-yellow-400 text-yellow-400' : 'text-gray-300'}
+        />
+      ))}
+    </div>
+  );
 };
 
 export default function DailyReports() {
@@ -46,7 +51,7 @@ export default function DailyReports() {
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterDate, setFilterDate] = useState('');
-  const [uniqueDates, setUniqueDates] = useState<string[]>([]);
+  const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -54,30 +59,20 @@ export default function DailyReports() {
       try {
         setIsLoading(true);
         setError(null);
-        console.log('[DEBUG] Fetching daily camp reports...');
-        const { data, error } = await supabase
+        const { data, error: queryError } = await supabase
           .from('daily_camp_reports')
           .select('*')
           .order('report_date', { ascending: false });
 
-        console.log('[DEBUG] Daily reports response - data:', data, 'error:', error);
-
-        if (error) {
-          const errorMsg = `[${error.code}] ${error.message}`;
-          console.error('[ERROR] Supabase error:', errorMsg);
-          setError(errorMsg);
-          throw error;
+        if (queryError) {
+          setError(`[${queryError.code}] ${queryError.message}`);
+          return;
         }
 
         setReports(data || []);
-
-        // Extract unique dates and patrols for filters
-        const dates = Array.from(new Set((data || []).map((r) => r.report_date).filter(Boolean)));
-        setUniqueDates(dates as string[]);
-      } catch (error) {
-        const msg = error instanceof Error ? error.message : 'Erreur inconnue';
-        console.error('[ERROR] Failed to fetch daily reports:', msg);
-        setError(`Erreur lors du chargement des rapports: ${msg}`);
+      } catch (fetchError) {
+        const message = fetchError instanceof Error ? fetchError.message : 'Erreur inconnue';
+        setError(`Erreur lors du chargement des rapports: ${message}`);
       } finally {
         setIsLoading(false);
       }
@@ -86,32 +81,32 @@ export default function DailyReports() {
     fetchReports();
   }, []);
 
-  const filteredReports = reports.filter((report) => {
-    const matchesSearch =
-      (report.general_notes?.toLowerCase().includes(searchTerm.toLowerCase()) || false) ||
-      (report.report_date?.includes(searchTerm) || false);
-    const reportDate = report.report_date;
-    const matchesDate = !filterDate || reportDate === filterDate;
-    return matchesSearch && matchesDate;
-  });
-
-  // Group by patrol for list view
-  const groupedByPatrol = filteredReports.reduce(
-    (acc, report) => {
-      const groupKey = report.report_date || report.created_at;
-      if (!acc[groupKey]) {
-        acc[groupKey] = [];
-      }
-      acc[groupKey].push(report);
-      return acc;
-    },
-    {} as Record<string, DailyReport[]>
+  const uniqueDates = useMemo(
+    () => Array.from(new Set(reports.map((report) => report.report_date).filter(Boolean))) as string[],
+    [reports]
   );
 
-  const formatDate = (dateString: string | undefined) => {
+  const filteredReports = useMemo(() => {
+    const normalizedSearch = searchTerm.toLowerCase();
+
+    return reports
+      .filter((report) => {
+        const matchesSearch =
+          !normalizedSearch ||
+          report.general_notes?.toLowerCase().includes(normalizedSearch) ||
+          report.report_date?.includes(normalizedSearch);
+        return matchesSearch && (!filterDate || report.report_date === filterDate);
+      })
+      .sort((first, second) => {
+        const firstDate = new Date(first.report_date || first.created_at).getTime();
+        const secondDate = new Date(second.report_date || second.created_at).getTime();
+        return sortOrder === 'desc' ? secondDate - firstDate : firstDate - secondDate;
+      });
+  }, [filterDate, reports, searchTerm, sortOrder]);
+
+  const formatDate = (dateString: string | null) => {
     if (!dateString) return '—';
-    const date = new Date(dateString);
-    return date.toLocaleDateString('fr-FR', {
+    return new Date(dateString).toLocaleDateString('fr-FR', {
       year: 'numeric',
       month: 'long',
       day: 'numeric',
@@ -125,157 +120,108 @@ export default function DailyReports() {
       ratingValue(report.night_program_rating),
       ratingValue(report.nutrition_rating),
       ratingValue(report.relationships_rating),
-    ].filter((r) => r !== null) as number[];
-    if (ratings.length === 0) return 0;
-    return Math.round((ratings.reduce((a, b) => a + b, 0) / ratings.length) * 10) / 10;
+    ].filter((rating): rating is number => rating !== null);
+
+    if (ratings.length === 0) return '—';
+    return (ratings.reduce((total, rating) => total + rating, 0) / ratings.length).toFixed(1);
   };
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
       <Header onMenuClick={() => setSidebarOpen(!sidebarOpen)} />
-
       <div className="flex flex-1">
         <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-
         <main className="flex-1 p-6 overflow-y-auto">
           <div className="max-w-6xl mx-auto">
-            {/* Error Banner */}
             {error && (
               <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg">
                 <p className="text-red-700 text-sm font-medium">{error}</p>
               </div>
             )}
-
-            {/* Title */}
             <div className="mb-8">
               <h1 className="text-3xl font-bold text-gray-900">Rapports Quotidiens</h1>
-              <p className="text-gray-600 mt-1">Consultez les rapports de camp par patrouille</p>
+              <p className="text-gray-600 mt-1">Consultez les rapports quotidiens enregistrés</p>
             </div>
-
-            {/* Search and Filters */}
             <div className="bg-white rounded-lg shadow-md p-6 mb-6">
-              {/* Search Bar */}
-              <div className="mb-6">
-                <div className="relative">
-                  <Search className="absolute left-3 top-3 text-gray-400" size={20} />
-                  <input
-                    type="text"
-                    placeholder="🔍 Rechercher..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-shm-red"
-                  />
-                </div>
+              <div className="mb-6 relative">
+                <Search className="absolute left-3 top-3 text-gray-400" size={20} />
+                <input
+                  type="text"
+                  placeholder="Rechercher..."
+                  value={searchTerm}
+                  onChange={(event) => setSearchTerm(event.target.value)}
+                  className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-shm-red"
+                />
               </div>
-
-              {/* Filters */}
-              <div className="flex flex-col sm:flex-row gap-4">
-                <div className="flex-1">
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    📅 Date
-                  </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Ordre</label>
+                  <select
+                    value={sortOrder}
+                    onChange={(event) => setSortOrder(event.target.value as 'desc' | 'asc')}
+                    className="w-full p-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-shm-red"
+                  >
+                    <option value="desc">Plus récents → Plus anciens</option>
+                    <option value="asc">Plus anciens → Plus récents</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Date</label>
                   <select
                     value={filterDate}
-                    onChange={(e) => setFilterDate(e.target.value)}
+                    onChange={(event) => setFilterDate(event.target.value)}
                     className="w-full p-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-shm-red"
                   >
                     <option value="">Toutes les dates</option>
                     {uniqueDates.map((date) => (
-                      <option key={date} value={date}>
-                        {formatDate(date)}
-                      </option>
+                      <option key={date} value={date}>{formatDate(date)}</option>
                     ))}
                   </select>
                 </div>
-
               </div>
             </div>
-
-            {/* Loading State */}
             {isLoading && (
               <div className="flex items-center justify-center py-12">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-shm-red"></div>
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-shm-red" />
                 <p className="ml-2 text-gray-600">Chargement des rapports...</p>
               </div>
             )}
-
-            {/* Reports List */}
             {!isLoading && (
-              <div className="space-y-6">
-                {Object.entries(groupedByPatrol).length > 0 ? (
-                  Object.entries(groupedByPatrol).map(([patrol, patrolReports]) => (
-                    <div key={patrol} className="bg-white rounded-lg shadow-md overflow-hidden">
-                      <div className="bg-gradient-to-r from-shm-red to-red-700 p-4">
-                        <h2 className="text-xl font-bold text-white">Rapport du {formatDate(patrol)}</h2>
+              <div className="space-y-4">
+                {filteredReports.length > 0 ? filteredReports.map((report) => (
+                  <article key={report.id} className="bg-white rounded-lg shadow-md p-6">
+                    <div className="flex justify-between items-start mb-4">
+                      <div>
+                        <h2 className="text-lg font-semibold text-gray-900">Rapport du {formatDate(report.report_date)}</h2>
+                        <p className="text-sm text-gray-500 mt-1">Enregistré le {new Date(report.created_at).toLocaleString('fr-FR')}</p>
                       </div>
-
-                      <div className="p-6">
-                        <div className="space-y-4">
-                          {patrolReports.slice(0, 3).map((report) => (
-                            <div
-                              key={report.id}
-                              className="pb-4 border-b border-gray-200 last:border-b-0"
-                            >
-                              <div className="flex justify-between items-start mb-2">
-                                <p className="text-sm text-gray-600">
-                                  <strong>Date:</strong> {formatDate(report.report_date || report.created_at)}
-                                </p>
-                                <div className="text-right">
-                                  <p className="text-xs text-gray-500">Note moyenne</p>
-                                  <p className="text-lg font-bold text-shm-red">
-                                    {getAverageRating(report)}/5
-                                  </p>
-                                </div>
-                              </div>
-
-                              <div className="grid grid-cols-1 sm:grid-cols-5 gap-3 text-sm">
-                                <div>
-                                  <p className="text-gray-600 mb-1">🌅 Matin</p>
-                                  <StarRating rating={report.morning_program_rating} />
-                                </div>
-                                <div>
-                                  <p className="text-gray-600 mb-1">☀️ Après-midi</p>
-                                  <StarRating rating={report.evening_program_rating} />
-                                </div>
-                                <div>
-                                  <p className="text-gray-600 mb-1">🌙 Soir</p>
-                                  <StarRating rating={report.night_program_rating} />
-                                </div>
-                                <div>
-                                  <p className="text-gray-600 mb-1">🍽 Alimentation</p>
-                                  <StarRating rating={report.nutrition_rating} />
-                                </div>
-                                <div>
-                                  <p className="text-gray-600 mb-1">👨‍🏫 Chefs</p>
-                                  <StarRating rating={report.relationships_rating} />
-                                </div>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-
-                        {patrolReports.length > 3 && (
-                          <button
-                            onClick={() => navigate(`/daily-reports/${patrol}`)}
-                            className="mt-4 text-shm-red hover:text-red-700 font-semibold flex items-center gap-1"
-                          >
-                            Voir plus →
-                          </button>
-                        )}
+                      <div className="text-right">
+                        <p className="text-xs text-gray-500">Note moyenne</p>
+                        <p className="text-lg font-bold text-shm-red">{getAverageRating(report)}{getAverageRating(report) === '—' ? '' : '/5'}</p>
                       </div>
                     </div>
-                  ))
-                ) : (
-                  <div className="bg-white rounded-lg shadow-md p-8 text-center">
-                    <p className="text-gray-500">Aucun rapport trouvé</p>
-                  </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-5 gap-3 text-sm">
+                      <div><p className="text-gray-600 mb-1">Matin</p><StarRating rating={report.morning_program_rating} /></div>
+                      <div><p className="text-gray-600 mb-1">Après-midi</p><StarRating rating={report.evening_program_rating} /></div>
+                      <div><p className="text-gray-600 mb-1">Soir</p><StarRating rating={report.night_program_rating} /></div>
+                      <div><p className="text-gray-600 mb-1">Alimentation</p><StarRating rating={report.nutrition_rating} /></div>
+                      <div><p className="text-gray-600 mb-1">Chefs</p><StarRating rating={report.relationships_rating} /></div>
+                    </div>
+                    <button
+                      onClick={() => navigate(`/daily-reports/${report.id}`)}
+                      className="mt-4 text-shm-red hover:text-red-700 font-semibold"
+                    >
+                      Afficher plus →
+                    </button>
+                  </article>
+                )) : (
+                  <div className="bg-white rounded-lg shadow-md p-8 text-center"><p className="text-gray-500">Aucun rapport trouvé</p></div>
                 )}
               </div>
             )}
           </div>
         </main>
       </div>
-
       <Footer />
     </div>
   );

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Users, BarChart3, FileText, Calendar, Lightbulb, TrendingUp } from 'lucide-react';
+import { Users, FileText, Calendar, Lightbulb, TrendingUp } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import Header from '../components/Header';
 import Sidebar from '../components/Sidebar';
@@ -8,7 +8,6 @@ import Footer from '../components/Footer';
 
 interface Stats {
   members: number;
-  chefs: number;
   reports: number;
   sessions: number;
   ideas: number;
@@ -27,7 +26,6 @@ export default function Dashboard() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [stats, setStats] = useState<Stats>({
     members: 0,
-    chefs: 0,
     reports: 0,
     sessions: 0,
     ideas: 0,
@@ -45,11 +43,6 @@ export default function Dashboard() {
         // Fetch members count
         const { count: membersCount, error: membersError } = await supabase
           .from('member_profiles')
-          .select('*', { count: 'exact', head: true });
-
-        // Fetch chefs count (users with admin/leader roles from user_chefs)
-        const { count: chefsCount, error: chefsError } = await supabase
-          .from('user_chefs')
           .select('*', { count: 'exact', head: true });
 
         // Fetch reports count
@@ -70,7 +63,6 @@ export default function Dashboard() {
         // Update stats
         setStats({
           members: membersCount || 0,
-          chefs: chefsCount || 0,
           reports: reportsCount || 0,
           sessions: sessionsCount || 0,
           ideas: ideasCount || 0,
@@ -234,13 +226,6 @@ export default function Dashboard() {
       route: '/members',
     },
     {
-      icon: BarChart3,
-      label: 'Nombre de chefs',
-      value: stats.chefs,
-      color: 'from-purple-500 to-purple-600',
-      route: '/members',
-    },
-    {
       icon: FileText,
       label: 'Rapports enregistrés',
       value: stats.reports,
@@ -295,7 +280,7 @@ export default function Dashboard() {
           {!isLoading && (
             <>
               {/* Statistics Grid */}
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
                 {statCards.map(({ icon: Icon, label, value, color, route }) => (
                   <button
                     key={label}
